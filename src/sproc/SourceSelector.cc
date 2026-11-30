@@ -1277,9 +1277,9 @@ bool SourceSelector::SourceComponentEccentricityRatioCut(Source* source,Cut* cut
 		double E= fitPars.GetComponentFitEllipseEccentricity(k);
 		double E_beam= fitPars.GetComponentBeamEllipseEccentricity(k);
 		
-		if(E==0 || E_beam==0){
+		if(E<0 || E_beam<0){
 			#ifdef LOGGING_ENABLED
-				WARN_LOG("Fit ellipse and/or beam ellipse eccentricities are =0 (hint: check if they were computed), skipping check and accepting component...");
+				WARN_LOG("Fit ellipse and/or beam ellipse eccentricities are <0 (hint: check if they were computed), skipping check and accepting component...");
 			#endif
 			continue;
 		}

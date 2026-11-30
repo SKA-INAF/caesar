@@ -80,6 +80,7 @@ static const struct option options_tab[] = {
 	{ "catalog-output", required_argument, 0, 'C' },
 	{ "catalog-fitcomp-output", required_argument, 0, 'c' },
 	{ "catalog-json-output", required_argument, 0, 'j' },
+	{ "recompute-ellipse-pars", no_argument, 0, 'E' },
 	{ "verbosity", required_argument, 0, 'v'},
 	{ "output", required_argument, 0, 'o' },
   {(char*)0, (int)0, (int*)0, (int)0}
@@ -97,6 +98,7 @@ std::string catalogComponentsOutputFileName= "catalog_fitcomp.dat";
 std::string catalogJsonOutputFileName= "catalog.json";
 int ds9WCSType= 0;//use original WCS type to save catalog
 int verbosity= 4;//INFO level
+bool recomputeEllipsePars= false;
 TFile* inputFile= 0;
 TTree* sourceTree= 0;
 TTree* perfTree= 0;
@@ -116,6 +118,7 @@ int ParseOptions(int argc, char *argv[]);
 std::string GetStringLogLevel(int verbosity);
 int ReadRegionData(std::string filename);
 int ReadSourceData(std::string filename);
+int RecomputeEllipsePars();
 int SelectSources();
 int CloneObjectsInFile(std::vector<std::string> excludedObjNames);
 void Save();
@@ -178,6 +181,17 @@ int main(int argc, char *argv[])
 		ClearData();
 		return -1;
 	}
+	
+	//====================================
+	//== Recompute source ellipse pars
+	//====================================
+	if(recomputeEllipsePars && RecomputeEllipsePars()<0){
+		#ifdef LOGGING_ENABLED
+			ERROR_LOG("Ellipse parameter recomputation failed!");
+		#endif
+		ClearData();
+		return -1;
+	}
 
 	//=======================
 	//== Select source data
@@ -224,7 +238,7 @@ int ParseOptions(int argc, char *argv[])
 	int c = 0;
   int option_index = 0;
 
-	while((c = getopt_long(argc, argv, "hi:b:o:R:r:C:c:j:v:",options_tab, &option_index)) != -1) {
+	while((c = getopt_long(argc, argv, "hi:b:o:R:r:C:c:j:Ev:",options_tab, &option_index)) != -1) {
     
     switch (c) {
 			case 0 : 
@@ -275,6 +289,11 @@ int ParseOptions(int argc, char *argv[])
 			{
 				catalogJsonOutputFileName= std::string(optarg);	
 				break;	
+			}
+			case 'E':
+			{
+				recomputeEllipsePars= true;
+				break;
 			}
 			case 'v':	
 			{
@@ -674,6 +693,108 @@ int ReadSourceData(std::string filename)
 
 }//close ReadSourceData()
 
+
+int RecomputeEllipsePars()
+{
+	//== Get beam & pixel size from ImgMetaData stored in source objects
+	double beamBmaj= -1;//arcsec
+	double beamBmin= -1;//arcsec
+	double beamPa=    0;//deg
+	double pixSize=   1;//arcsec/pixel
+	bool foundBeamInfo= false;
+
+	for(size_t i=0;i<m_sources.size();i++)
+	{
+		Source* source= m_sources[i];
+		if(!source) continue;
+		if(!source->HasImageMetaData()) continue;
+
+		ImgMetaData* meta= source->GetImageMetaData();
+		if(!meta) continue;
+		if(!meta->HasBeamInfo()) continue;
+
+		//Bmaj/Bmin are in degrees -> convert to arcsec
+		beamBmaj= meta->Bmaj * 3600.;
+		beamBmin= meta->Bmin * 3600.;
+		beamPa=   meta->Bpa;
+		//dX/dY are in degrees/pixel -> convert to arcsec/pixel
+		pixSize=  fabs(meta->dX) * 3600.;
+		foundBeamInfo= true;
+
+		#ifdef LOGGING_ENABLED
+			INFO_LOG("Beam info read from source ImgMetaData: "
+				"bmaj="<<beamBmaj<<" arcsec, "
+				"bmin="<<beamBmin<<" arcsec, "
+				"pa="<<beamPa<<" deg, "
+				"pixSize="<<pixSize<<" arcsec/px"
+			);
+		#endif
+		break;//all sources share the same image metadata
+
+	}//end loop sources (metadata search)
+
+	if(!foundBeamInfo){
+		#ifdef LOGGING_ENABLED
+			ERROR_LOG("No beam info found in any source ImgMetaData, cannot recompute ellipse pars!");
+		#endif
+		return -1;
+	}
+
+	//== Loop over sources and recompute ellipse pars per fit component
+	int nSourcesProcessed= 0;
+	int nComponentsProcessed= 0;
+
+	for(size_t i=0;i<m_sources.size();i++)
+	{
+		Source* source= m_sources[i];
+		if(!source) continue;
+
+		bool hasFitInfo= source->HasFitInfo();
+		if(!hasFitInfo) continue;
+
+		SourceFitPars fitPars= source->GetFitPars();
+		int nComponents= source->GetNFitComponents();
+
+		//Set pixel size and beam pars on all components at once
+		fitPars.SetComponentImagePixSize(pixSize);
+		fitPars.SetComponentBeamEllipsePars(beamBmaj,beamBmin,beamPa);
+
+		//Now recompute ellipse pars per component and write back results
+		for(int k=0;k<nComponents;k++)
+		{
+			//Get a copy of the component pars
+			SourceComponentPars compPars= fitPars.GetPars()[k];
+
+			//Recompute ellipse pars (eccentricity, area, rot angle vs beam)
+			if(compPars.ComputeEllipsePars()<0){
+				#ifdef LOGGING_ENABLED
+					WARN_LOG("Failed to recompute ellipse pars for component "<<k<<" of source "<<source->GetName()<<"!");
+				#endif
+				continue;
+			}
+
+			//Write updated eccentricity, area and rot angle back via public setters
+			fitPars.SetComponentFitEllipseEccentricity(k, compPars.GetEllipseEccentricity());
+			fitPars.SetComponentFitEllipseArea(k, compPars.GetEllipseArea());
+			fitPars.SetComponentFitEllipseRotAngleVSBeam(k, compPars.GetEllipseRotAngleVSBeam());
+
+			nComponentsProcessed++;
+
+		}//end loop components
+
+		//Write updated fit pars back into source
+		source->SetFitPars(fitPars);
+		nSourcesProcessed++;
+
+	}//end loop sources
+
+	#ifdef LOGGING_ENABLED
+		INFO_LOG("Recomputed ellipse pars for "<<nSourcesProcessed<<" sources and "<<nComponentsProcessed<<" fit components.");
+	#endif
+
+	return 0;
+
+}//close RecomputeEllipsePars()
 
 int SaveDS9Regions()
 {

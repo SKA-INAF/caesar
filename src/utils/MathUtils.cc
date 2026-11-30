@@ -940,6 +940,7 @@ int MathUtils::Ellipse2Polygon(polygon_2d& poly,TEllipse* ellipse, int n)
 
 }//close Ellipse2Polygon()
 
+
 double MathUtils::ComputeEllipseEccentricity(TEllipse* ellipse)
 {
 	//Check ellipse
@@ -950,35 +951,30 @@ double MathUtils::ComputeEllipseEccentricity(TEllipse* ellipse)
 		return -1;
 	}
 
-	//Compute eccentricity
+	//Compute eccentricity: e= sqrt(1 - b^2/a^2), a=semi-major, b=semi-minor
 	double r1= ellipse->GetR1();
 	double r2= ellipse->GetR2();
-	double b= std::max(r1,r2);//semi-major axis
-	double a= std::min(r1,r2);//semi-minor axis
-	double a2= a*a;
-	double b2= b*b;
-	double e= 1-a2/b2; 
-
-	return e;
-
-}//close GetEllipseEccentricity()
-
-double MathUtils::ComputeEllipseEccentricity(double bmaj,double bmin)
-{	
-	//NB: bmaj, bmin are major-axis
-	//Check if they need to be switched
-	double bmaj_half= bmaj/2.;
-	double bmin_half= bmin/2.;
-	double b= std::max(bmaj_half,bmin_half);//semi-major axis
-	double a= std::min(bmaj_half,bmin_half);
-	double a2= a*a;
-	double b2= b*b;
-	double e= 1-a2/b2;
+	double a= std::max(r1,r2);//semi-major axis
+	double b= std::min(r1,r2);//semi-minor axis
+	if(a<=0) return -1;
+	double e= sqrt(1. - (b*b)/(a*a));
 
 	return e;
 
 }//close ComputeEllipseEccentricity()
 
+
+double MathUtils::ComputeEllipseEccentricity(double bmaj,double bmin)
+{
+	//NB: bmaj, bmin are full axes (not semi-axes)
+	double a= std::max(bmaj,bmin)/2.;//semi-major axis
+	double b= std::min(bmaj,bmin)/2.;//semi-minor axis
+	if(a<=0) return -1;
+	double e= sqrt(1. - (b*b)/(a*a));
+
+	return e;
+
+}//close ComputeEllipseEccentricity()
 
 bool MathUtils::IsPointInsidePolygon(double x,double y,const std::vector<TVector2>& polygon)
 {
