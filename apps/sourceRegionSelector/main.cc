@@ -57,7 +57,7 @@ void Usage(char* exeName)
 	cout<<"Options:"<<endl;
   cout<<"-h, --help \t Show help message and exit"<<endl;
 	cout<<"-i, --input=[INPUT_FILE] \t Input ROOT file produced by CAESAR containing the source collection to be selected"<<endl;
-	cout<<"-r, --region=[REGION_FILE] \t Input DS9 region file containing the region(s) to be used to spatially select sources"<<endl;
+	cout<<"-b, --region=[REGION_FILE] \t Input DS9 region file containing the region(s) to be used to spatially select sources"<<endl;
 	cout<<"-o, --output=[OUTPUT_FILE] \t Output file name (ROOT format) where to store selected sources (default=sources.root)"<<endl;
 	cout<<"-R, --region-output=[REGION_OUTPUT_FILE] \t Output DS9 region file name where to store selected sources (default=sources.reg)"<<endl;
 	cout<<"-r, --region-fitcomp-output=[REGION_COMP_OUTPUT_FILE] \t Output DS9 region file name where to store selected source components (default=sources_fitcomp.reg)"<<endl;
