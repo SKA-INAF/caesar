@@ -3,41 +3,56 @@
 ###################################
 ##
 ## ===================================
-##   SOURCE ISLAND MORPHOLOGY CUTS
+##   SOURCE ISLAND CUTS
 ## ====================================
+# - General cuts
 nPixels T >= AND {3}
-minBoundingBox T >= AND {2}
-circRatio T >= AND {0.4}
-elongation T <= AND {0.7}
-ellipseAreaRatio F <> AND {0.6} {1.4} 
-beamAreaRatio F <> AND {0.1} {10}
+hasPixelsAtEdge T == AND {0}
 goodSourceFlag T == AND {1}
 ##
-## =======================
-##    SOURCE FIT CUTS
-## =======================
-# - Island-level cuts
+# - Morphology & other flag cuts
+#     Morph: {1=POINT-LIKE, 2=COMPACT, 3=EXTENDED}
+#     Sourceness: {1=REAL, 2=CANDIDATE, 3=FAKE}
+minBoundingBox T >= AND {2}
+circRatio F >= AND {0.4}
+elongation F <= AND {0.7}
+ellipseAreaRatio F <> AND {0.6} {1.4} 
+beamAreaRatio F <> AND {0.1} {10}
+sourceMorphology T == OR {1,2}
+sourceness F == OR {1,2}
+sourceSimType F == OR {2,5}
+##
+# - Fitting cuts
 hasFit T == AND {1}
 fitStatus T == OR {3,4}
+nComponents T <= AND {5}
 hasGoodFitChi2 T <= AND {10}
 fitQualityFlag T == OR {2,3}
 fitFlux T >= AND {1.e-7}
-fitFluxToIslandRatio T <= AND {2}
-#
-# - Component-level cuts
-fitComponentFlux T >= AND {1.e-7}
-fitComponentPeakFluxToMaxRatio T <= AND {2}
-fitComponentPeakSignificance T >= AND {2.5}
+fitFluxToIslandRatio F <= AND {2}
+##
+# - High-level Morphology cuts
+#     isCompact: goodfit (fitChi2<=10 && fitQuality>=2) + fewComponents (nComp<=3) + (nBeams<=10 || (nBeams>20 && goodFit) 
+#     isExtended: nComp>3 || nBeams>20 || (nBeams>10 && no/poor fit)
+isCompact F == AND {1}
+isExtended F == AND {0} 
+##
+## ===================================
+##   SOURCE COMPONENT CUTS
+## ====================================
+# - Morphology & other flag cuts
+fitComponentEccentricityRatio F <> AND {0.5} {1.5}
+fitComponentBeamAreaRatio F <> AND {0.1} {10}
+fitComponentMorphology F == AND {2}
+fitComponentSourceness F == AND {1}
+##
+# - Fitting cuts
 fitComponentCentroidInsideIsland T == AND {1}
 fitComponentIsolatedCentroid T >= AND {2}
-##
-## ================================
-##    SOURCE CLASSIFICATION CUTS
-## ================================
-sourceType F == OR {1,2}
-sourceFlag F == OR {1,2}
-sourceSimType F == OR {2,5}
-fitComponentType F == AND {2}
-fitComponentFlag F == AND {1}
+fitComponentFlux T >= AND {1.e-7}
+fitComponentPeakFluxToMaxRatio F <= AND {2}
+fitComponentPeakSignificance F >= AND {2.5}
+fitComponentPeakSNR F >= AND {5}
+fitComponentIntToPeakFluxRatio F <= AND {1.08}
 ##
 ####################################
