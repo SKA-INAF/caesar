@@ -90,6 +90,7 @@ SourceSelector::CutFcnRegistry SourceSelector::m_cutFcnRegistry =
 	{"fitComponentPeakSignificance",SourceComponentPeakSignificanceCut},
 	{"fitComponentPeakSNR",SourceComponentPeakSNRCut},
 	{"fitComponentEccentricityRatio",SourceComponentEccentricityRatioCut},
+	{"fitComponentEccentricityAbs",SourceComponentEccentricityAbsCut},
 	{"fitComponentBeamAreaRatio",SourceComponentBeamAreaRatioCut},
 	{"fitComponentMorphology",SourceComponentMorphCut},
 	{"fitComponentSourceness",SourceComponentSourcenessCut}
@@ -1277,15 +1278,25 @@ bool SourceSelector::SourceComponentEccentricityRatioCut(Source* source,Cut* cut
 		double E= fitPars.GetComponentFitEllipseEccentricity(k);
 		double E_beam= fitPars.GetComponentBeamEllipseEccentricity(k);
 		
+		//Skip if source eccentricities was not computed
 		if(E<0 || E_beam<0){
 			#ifdef LOGGING_ENABLED
-				WARN_LOG("Fit ellipse and/or beam ellipse eccentricities are <0 (hint: check if they were computed), skipping check and accepting component...");
+				WARN_LOG("Fit ellipse and/or beam ellipse eccentricities not computed (E="<<E<<", E_beam="<<E_beam<<"), skipping check and accepting component...");
 			#endif
+			nComponents_sel++;
+			continue;
+		}
+		if(E_beam==0){
+			#ifdef LOGGING_ENABLED
+				WARN_LOG("Beam eccentricity is zero (circular beam), ratio cut undefined, skipping and accepting component...");
+			#endif
+			nComponents_sel++;
 			continue;
 		}
 
 		double E_ratio= E/E_beam;
 		bool passed= cut->isPassed(E_ratio);
+		
 		if(passed){
 			nComponents_sel++;
 		}
@@ -1308,6 +1319,61 @@ bool SourceSelector::SourceComponentEccentricityRatioCut(Source* source,Cut* cut
 
 }//close SourceComponentEccentricityRatioCut()
 
+
+bool SourceSelector::SourceComponentEccentricityAbsCut(Source* source,Cut* cut)
+{
+	if(cut && !cut->isEnabled()) return true;
+
+	//Check if has fit
+	bool hasFitInfo= source->HasFitInfo();
+	if(!hasFitInfo) return true;
+
+	SourceFitPars fitPars= source->GetFitPars();
+	int nComponents= source->GetNFitComponents();
+	int nComponents_sel= 0;
+
+	//Check if component absolute ellipse eccentricity is in range
+	//This cut is meant for circular beams where the ratio cut is undefined.
+	//A genuine compact component convolved with a circular beam should be
+	//nearly circular, i.e. E_source ~ 0.
+	for(int k=0;k<nComponents;k++)
+	{
+		bool isSelected= fitPars.IsSelectedComponent(k);
+		if(!isSelected) continue;
+
+		double E= fitPars.GetComponentFitEllipseEccentricity(k);
+
+		//Skip if eccentricity was not computed
+		if(E<0){
+			#ifdef LOGGING_ENABLED
+				WARN_LOG("Fit ellipse eccentricity not computed (E="<<E<<"), skipping check and accepting component...");
+			#endif
+			nComponents_sel++;
+			continue;
+		}
+
+		bool passed= cut->isPassed(E);
+		if(passed){
+			nComponents_sel++;
+		}
+		else{
+			fitPars.SetSelectedComponent(k,false);
+		}
+
+	}//end loop components
+
+	//Update fit pars
+	source->SetFitPars(fitPars);
+
+	//If no components are left return false
+	if(nComponents_sel<=0){
+		source->SetHasFitInfo(false);
+		return false;
+	}
+
+	return true;
+
+}//close SourceComponentEccentricityAbsCut()
 
 bool SourceSelector::SourceComponentBeamAreaRatioCut(Source* source,Cut* cut)
 {

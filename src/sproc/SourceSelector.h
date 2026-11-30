@@ -172,6 +172,10 @@ class SourceSelector : public TObject
 		*/
 		static bool SourceComponentEccentricityRatioCut(Source* aSource,Cut* cut);
 		/**
+		* \brief Select source fitted components by fit ellipse eccentricity
+		*/
+		static bool SourceComponentEccentricityAbsCut(Source* aSource,Cut* cut);
+		/**
 		* \brief Select source fitted components by fit ellipse/beam area ratio
 		*/
 		static bool SourceComponentBeamAreaRatioCut(Source* aSource,Cut* cut);
